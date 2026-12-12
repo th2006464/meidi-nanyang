@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_PROFILE = 101;
     private static final int EXPORT_PROFILE = 102;
     private static final int REFRESH_INTERVAL_MS = 20000;
+    private static final int RETRY_INTERVAL_MS = 5000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -43,6 +44,7 @@ public final class MainActivity extends Activity {
     private boolean active;
     private boolean busy;
     private boolean importing;
+    private boolean stale;
 
     private TextView measured;
     private TextView setPoint;
@@ -199,38 +201,45 @@ public final class MainActivity extends Activity {
             try {
                 HeaterClient.Status read = HeaterClient.communicate(
                         requestedProfile.ip, requestedProfile.token, requestedProfile.key, target);
-                handler.post(() -> finishRequest(read, target, null));
+                handler.post(() -> finishRequest(requestedProfile, read, target, null));
             } catch (Exception error) {
                 String reason = errorMessage(error);
-                handler.post(() -> finishRequest(null, target, reason));
+                handler.post(() -> finishRequest(requestedProfile, null, target, reason));
             }
         });
     }
 
-    private void finishRequest(HeaterClient.Status read, Integer requested, String error) {
+    private void finishRequest(DeviceStore.Profile requestedProfile, HeaterClient.Status read,
+            Integer requested, String error) {
         if (isDestroyed()) {
             return;
         }
         busy = false;
+        if (profile != requestedProfile) {
+            updateControls();
+            request(null, true);
+            return;
+        }
+        stale = read == null;
         if (read != null) {
             lastStatus = read;
-            showReading();
             setStatus(requested != null ? "设备已确认 " + read.target + " °C"
-                    : (read.heating ? "正在加热" : "已读取设备状态"), false);
+                    : (read.heating ? "正在加热" : "待机 · 设备传感器 " + read.current + " °C"), false);
         } else {
-            lastStatus = null;
-            showReading();
-            setStatus(error, true);
+            setStatus(error + "。正在自动重连。", true);
         }
+        showReading();
         updateControls();
-        if (active && read != null) {
-            handler.postDelayed(poll, REFRESH_INTERVAL_MS);
+        if (active) {
+            handler.postDelayed(poll, stale ? RETRY_INTERVAL_MS : REFRESH_INTERVAL_MS);
         }
     }
 
     private void showReading() {
-        measured.setText(lastStatus == null ? "— °C" : lastStatus.current + " °C");
-        setPoint.setText(lastStatus == null ? "设定温度  —" : "设定温度  " + lastStatus.target + " °C");
+        measured.setText(lastStatus == null || stale || !lastStatus.heating
+                ? "— °C" : lastStatus.current + " °C");
+        setPoint.setText(lastStatus == null ? "设定温度  —" : "设定温度  "
+                + lastStatus.target + " °C" + (stale ? "（上次读取）" : ""));
     }
 
     private void setStatus(String message, boolean error) {
@@ -310,6 +319,9 @@ public final class MainActivity extends Activity {
                 });
             });
         });
+        Button meiju = button("美居登录获取 Token", R.color.action, R.color.surface, 16, 15);
+        add(fields, meiju, 4);
+        meiju.setOnClickListener(view -> promptMeiju(ip, token, key, meiju));
         if (profile != null && lastStatus != null) {
             Button export = button("导出设备配置", R.color.action, R.color.surface, 16, 15);
             add(fields, export, 4);
@@ -330,6 +342,70 @@ public final class MainActivity extends Activity {
         dialog.setOnShowListener(unused -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(button -> saveProfile(dialog, ip, token, key)));
         dialog.show();
+    }
+
+    private void promptMeiju(EditText ip, EditText token, EditText key, Button meiju) {
+        LinearLayout fields = column();
+        fields.setPadding(dp(21), dp(5), dp(21), dp(8));
+        EditText account = field(fields, "绑定设备的美居账号", "", false);
+        EditText password = field(fields, "美居密码", "", true);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("获取局域网凭据")
+                .setView(fields).setNegativeButton("取消", null)
+                .setPositiveButton("登录并验证", null).create();
+        dialog.setOnShowListener(unused -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(button -> {
+                    String username = account.getText().toString().trim();
+                    String secret = password.getText().toString();
+                    if (username.isEmpty() || secret.isEmpty()) {
+                        password.setError("请填写美居账号和密码");
+                        return;
+                    }
+                    String address = ip.getText().toString().trim();
+                    password.setText("");
+                    dialog.dismiss();
+                    meiju.setEnabled(false);
+                    meiju.setText("正在获取并验证凭据…");
+                    worker.execute(() -> provisionFromMeiju(address, username, secret, ip, token, key, meiju));
+                }));
+        dialog.show();
+    }
+
+    private void provisionFromMeiju(String address, String account, String password,
+            EditText ip, EditText token, EditText key, Button meiju) {
+        DeviceStore.Profile selected = null;
+        String failure = "美居返回的凭据未通过本机验证";
+        try {
+            HeaterClient.Device device = HeaterClient.discover(address.isEmpty()
+                    ? java.net.InetAddress.getByName("255.255.255.255")
+                    : HeaterClient.localAddress(address));
+            for (DeviceStore.Profile candidate : new MeijuClient(account).fetch(account, password, device)) {
+                try {
+                    HeaterClient.communicate(candidate.ip, candidate.token, candidate.key, null);
+                    selected = candidate;
+                    break;
+                } catch (Exception ignored) {
+                    // Midea can return credentials for both representations of the device ID.
+                }
+            }
+        } catch (Exception error) {
+            failure = error instanceof java.io.IOException ? errorMessage(error) : "无法解析美居应答";
+        }
+        DeviceStore.Profile result = selected;
+        String message = failure;
+        handler.post(() -> {
+            meiju.setEnabled(true);
+            meiju.setText("美居登录获取 Token");
+            if (result == null) {
+                meiju.setError(message);
+                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                meiju.setError(null);
+                ip.setText(result.ip);
+                token.setText(result.token);
+                key.setText(result.key);
+                android.widget.Toast.makeText(this, "凭据已验证，点击保存并连接", android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void saveProfile(AlertDialog dialog, EditText ip, EditText token, EditText key) {
