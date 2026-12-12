@@ -2,7 +2,7 @@
 
 直接在局域网读取和设置美的 E3 燃气热水器的目标温度，无需 Home Assistant。已在型号 `5110170G`、子类型 `166`、美的局域网协议 v3 的实机上验证。
 
-手机直连入口见 [Android APK 与 iPhone 方案](docs/mobile.md)。
+手机直连入口见 [Android APK 与 iPhone 方案](docs/mobile.md)。iPhone 也可以用「快捷指令」调用 MT3000 路由器代控，见 [路由器部署说明](router/README.md)。
 
 ## 使用
 
