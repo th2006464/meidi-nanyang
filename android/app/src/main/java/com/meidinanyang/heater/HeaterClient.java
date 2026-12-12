@@ -109,6 +109,7 @@ final class HeaterClient {
 
     static Device discover(InetAddress address) throws IOException, GeneralSecurityException {
         try (DatagramSocket socket = new DatagramSocket()) {
+            socket.setBroadcast(true);
             socket.setSoTimeout(IO_TIMEOUT_MS);
             for (int port : new int[] {6445, 20086}) {
                 socket.send(new DatagramPacket(DISCOVERY, DISCOVERY.length, address, port));
@@ -122,9 +123,15 @@ final class HeaterClient {
                 } catch (SocketTimeoutException error) {
                     break;
                 }
-                if (address.equals(datagram.getAddress())) {
+                if (address.equals(datagram.getAddress()) || address.getHostAddress().equals("255.255.255.255")) {
                     byte[] response = Arrays.copyOf(datagram.getData(), datagram.getLength());
-                    return decodeDiscovery(address, response);
+                    try {
+                        return decodeDiscovery(datagram.getAddress(), response);
+                    } catch (IOException | GeneralSecurityException error) {
+                        if (address.equals(datagram.getAddress())) {
+                            throw error;
+                        }
+                    }
                 }
             }
         }

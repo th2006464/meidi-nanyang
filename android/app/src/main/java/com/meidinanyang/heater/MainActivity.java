@@ -30,6 +30,7 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final int IMPORT_PROFILE = 101;
+    private static final int EXPORT_PROFILE = 102;
     private static final int REFRESH_INTERVAL_MS = 20000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -283,6 +284,42 @@ public final class MainActivity extends Activity {
         EditText ip = field(fields, "设备 IPv4", suggested == null ? "" : suggested.ip, false);
         EditText token = field(fields, "设备 Token", suggested == null ? "" : suggested.token, true);
         EditText key = field(fields, "设备 Key", suggested == null ? "" : suggested.key, true);
+        Button find = button("自动查找热水器", R.color.action, R.color.surface, 16, 15);
+        add(fields, find, 6);
+        find.setOnClickListener(view -> {
+            find.setEnabled(false);
+            find.setText("正在查找…");
+            worker.execute(() -> {
+                String found = null;
+                try {
+                    found = HeaterClient.discover(java.net.InetAddress.getByName("255.255.255.255"))
+                            .address.getHostAddress();
+                } catch (Exception ignored) {
+                    // Manual IPv4 input remains available on networks that filter broadcasts.
+                }
+                String result = found;
+                handler.post(() -> {
+                    find.setEnabled(true);
+                    find.setText("自动查找热水器");
+                    if (result == null) {
+                        ip.setError("未找到设备，请检查 Wi-Fi 或手动输入 IP");
+                    } else {
+                        ip.setError(null);
+                        ip.setText(result);
+                    }
+                });
+            });
+        });
+        if (profile != null && lastStatus != null) {
+            Button export = button("导出设备配置", R.color.action, R.color.surface, 16, 15);
+            add(fields, export, 4);
+            export.setOnClickListener(view -> new AlertDialog.Builder(this)
+                    .setTitle("导出设备配置")
+                    .setMessage("导出的文件包含设备 Token 和 Key。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("选择保存位置", (warning, which) -> openExport())
+                    .show());
+        }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
 
@@ -338,8 +375,40 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, IMPORT_PROFILE);
     }
 
+    private void openExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "heater.heater-profile.json");
+        startActivityForResult(intent, EXPORT_PROFILE);
+    }
+
+    private void saveExport(Intent data) {
+        if (data == null || data.getData() == null || profile == null) {
+            return;
+        }
+        try (java.io.OutputStream stream = getContentResolver().openOutputStream(data.getData(), "wt")) {
+            if (stream == null) {
+                throw new java.io.IOException();
+            }
+            JSONObject json = new JSONObject();
+            json.put("host", profile.ip);
+            json.put("token", profile.token);
+            json.put("key", profile.key);
+            stream.write(json.toString().getBytes(StandardCharsets.UTF_8));
+            android.widget.Toast.makeText(this, "配置已导出", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            new AlertDialog.Builder(this).setTitle("无法保存配置")
+                    .setPositiveButton("好", null).show();
+        }
+    }
+
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == EXPORT_PROFILE && result == RESULT_OK) {
+            saveExport(data);
+            return;
+        }
         if (code != IMPORT_PROFILE) {
             return;
         }
