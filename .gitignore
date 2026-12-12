@@ -5,3 +5,8 @@ __pycache__/
 .DS_Store
 midea-local.json
 midea-devices.json
+
+/android/build/
+*.heater-profile.json
+*.keystore
+*.jks

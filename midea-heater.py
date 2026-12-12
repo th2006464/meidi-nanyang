@@ -6,11 +6,13 @@
 
 import argparse
 import asyncio
+import json
 import os
 import re
 import sys
 from getpass import getpass
 from ipaddress import IPv4Address
+from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from midealocal.cloud import get_midea_cloud
@@ -99,6 +101,19 @@ async def read_status(device, received):
     return received[TARGET]
 
 
+def export_mobile_profile(output, host, token, key):
+    # The receiving phone needs the raw device credentials. Limit local file access
+    # and refuse to replace an existing export.
+    try:
+        descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except OSError as error:
+        raise ValueError(f"无法创建配置文件：{error.strerror}") from None
+    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+        json.dump({"host": host, "token": token, "key": key}, file)
+        file.write("\n")
+    print(f"已导出手机配置：{output}")
+
+
 async def run(args):
     host = str(args.host)
     devices = await discover(ip_address=host)
@@ -147,7 +162,9 @@ async def run(args):
             current = received.get("current_temperature")
             if current is not None:
                 print(f"设备报告水温 {current:g} °C")
-            if args.action == "set":
+            if args.action == "provision":
+                export_mobile_profile(args.output, host, token, key)
+            elif args.action == "set":
                 if target == args.temperature:
                     print(f"设备已经设为 {target:g} °C。")
                     return
@@ -167,6 +184,9 @@ def main():
     actions.add_parser("discover", help="查找并识别热水器")
     status = actions.add_parser("status", help="鉴权后读取设备当前设定温度")
     status.add_argument("--meiju", action="store_true", help="用美的美居账号获取设备凭据")
+    provision = actions.add_parser("provision", help="验证并导出一次性手机配网文件")
+    provision.add_argument("--meiju", action="store_true", help="用美的美居账号获取设备凭据")
+    provision.add_argument("--output", required=True, type=Path, help="新建配置文件路径")
     for name, help_text in (
         ("preview", "生成调温指令，指令留在本机"),
         ("set", "向设备写入设定温度并检查回读"),

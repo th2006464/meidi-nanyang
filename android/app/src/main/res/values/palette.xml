@@ -1,0 +1,23 @@
+<resources>
+    <color name="page">#F4F5F9</color>
+    <color name="text">#131A25</color>
+    <color name="subtext">#4B5B71</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="action">#005EC7</color>
+    <color name="on_action">#FFFFFF</color>
+    <color name="hero_top">#F6FBFF</color>
+    <color name="hero_bottom">#E4F0FC</color>
+    <color name="hero_edge">#DCE7F4</color>
+    <color name="divider">#E4E8F0</color>
+    <color name="press">#300D74C9</color>
+    <color name="error">#A82426</color>
+    <style name="HeaterTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/action</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

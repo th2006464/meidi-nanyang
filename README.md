@@ -2,6 +2,8 @@
 
 直接在局域网读取和设置美的 E3 燃气热水器的目标温度，无需 Home Assistant。已在型号 `5110170G`、子类型 `166`、美的局域网协议 v3 的实机上验证。
 
+手机直连入口见 [Android APK 与 iPhone 方案](docs/mobile.md)。
+
 ## 使用
 
 需要 [uv](https://docs.astral.sh/uv/) 和 Python 3.12 或以上。使用运行工具的电脑能够访问热水器所在的局域网。macOS 可在 Finder 双击 **热水器调温.command**，输入设备 IP，直接回车查温度，或输入目标温度后回车调温。
