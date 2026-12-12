@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+.env
+.env.*
+.DS_Store
+midea-local.json
+midea-devices.json
