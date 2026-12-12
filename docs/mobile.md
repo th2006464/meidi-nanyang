@@ -29,7 +29,7 @@ uv run midea-heater.py --host 192.0.2.10 provision --meiju \
 
 使用 JDK、Android SDK Platform 35 和 Android Build Tools 35.0.0。设置 `ANDROID_SDK_ROOT` 后运行 `android/scripts/build-apk.sh`。产物位于 `android/build/meidi-nanyang-android.apk`，供侧载测试。
 
-GitHub Releases 中的 Android 试用版用项目测试证书签名。复用同一签名证书可在手机上覆盖更新。构建脚本支持通过 `MEIDI_DEBUG_KEYSTORE` 指定测试签名文件。
+运行 `android/scripts/build-apk.sh release` 构建正式签名 APK。构建脚本从 `MEIDI_RELEASE_SIGNING_DIR` 读取签名文件和密码文件，校验正式证书指纹。试用版 v0.1.0 使用测试证书，升级到正式版时需先卸载试用版，再重新配置设备和预设。
 
 ## 方案二 · iPhone 原生 App 与快捷指令
 
