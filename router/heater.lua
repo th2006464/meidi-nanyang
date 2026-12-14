@@ -229,7 +229,8 @@ local function dispatch()
     local query_string = os.getenv("QUERY_STRING")
     if query_string == "verify=1" then return run(profile) end
     require_value(query_string == "temperature=38" or query_string == "temperature=40"
-        or query_string == "temperature=44" or query_string == "temperature=46",
+        or query_string == "temperature=43" or query_string == "temperature=44"
+        or query_string == "temperature=46",
         "invalid preset")
     return run(profile, tonumber(query_string:sub(-2)))
 end
